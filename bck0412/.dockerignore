@@ -1,0 +1,68 @@
+# =============================================================================
+# ETL Modernization Analyzer — .dockerignore
+# Excludes files from the Docker build context to keep image layers small
+# and prevent secrets from leaking into the image.
+# =============================================================================
+
+# ── Secrets — NEVER include in image ─────────────────────────────────────────
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*secret*
+*private*
+
+# ── Development artefacts ─────────────────────────────────────────────────────
+.venv/
+venv/
+env/
+.git/
+.github/
+.gitignore
+
+# ── Testing ───────────────────────────────────────────────────────────────────
+.pytest_cache/
+.coverage
+coverage_html/
+htmlcov/
+.tox/
+tests/integration/
+
+# ── Type / lint caches ────────────────────────────────────────────────────────
+.mypy_cache/
+.ruff_cache/
+.pyright/
+
+# ── Documentation ─────────────────────────────────────────────────────────────
+docs/_build/
+docs/_pydoc/
+
+# ── IDE / OS ──────────────────────────────────────────────────────────────────
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# ── Large runtime outputs (mounted as volumes at runtime) ────────────────────
+output/
+logs/
+exports/
+
+# ── Python bytecode ───────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+build/
+
+# ── Makefile and CI (not needed in container) ────────────────────────────────
+Makefile
+*.md
+!README.md
+.github/
+scripts/*.sh
+docker-compose*.yml

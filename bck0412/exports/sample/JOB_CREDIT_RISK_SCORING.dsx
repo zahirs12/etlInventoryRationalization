@@ -1,0 +1,97 @@
+BEGIN HEADER
+ExportedAt=2026-03-23
+ServerName=DS_SERVER
+END HEADER
+<Job name="JOB_CREDIT_RISK_SCORING">
+
+  <!-- Source 1: Oracle customer financials -->
+  <Stage name="SRC_FIN" type="OracleConnector"
+         schemaName="RISK" tableName="CUSTOMER_FINANCIALS">
+    <Column name="CUST_ID"         dataType="INT"/>
+    <Column name="ANNUAL_INCOME"   dataType="DECIMAL"/>
+    <Column name="TOTAL_DEBT"      dataType="DECIMAL"/>
+    <Column name="MISSED_PAYMENTS" dataType="INT"/>
+    <Column name="CREDIT_AGE_YR"   dataType="INT"/>
+    <Column name="OPEN_ACCOUNTS"   dataType="INT"/>
+  </Stage>
+
+  <!-- Source 2: Oracle loan history -->
+  <Stage name="SRC_LOANS" type="OracleConnector"
+         schemaName="LENDING" tableName="LOAN_HISTORY">
+    <Column name="CUST_ID"       dataType="INT"/>
+    <Column name="LOAN_COUNT"    dataType="INT"/>
+    <Column name="DEFAULT_COUNT" dataType="INT"/>
+    <Column name="MAX_ARREARS"   dataType="DECIMAL"/>
+  </Stage>
+
+  <!-- Join financial and loan data -->
+  <Stage name="JOIN_DATA" type="Join" joinType="Inner" joinCondition="SRC_FIN.CUST_ID = SRC_LOANS.CUST_ID">
+    <Column name="CUST_ID"         dataType="INT"/>
+    <Column name="ANNUAL_INCOME"   dataType="DECIMAL"/>
+    <Column name="TOTAL_DEBT"      dataType="DECIMAL"/>
+    <Column name="MISSED_PAYMENTS" dataType="INT"/>
+    <Column name="CREDIT_AGE_YR"   dataType="INT"/>
+    <Column name="OPEN_ACCOUNTS"   dataType="INT"/>
+    <Column name="LOAN_COUNT"      dataType="INT"/>
+    <Column name="DEFAULT_COUNT"   dataType="INT"/>
+    <Column name="MAX_ARREARS"     dataType="DECIMAL"/>
+  </Stage>
+
+  <!-- Lookup: segment from CRM -->
+  <Stage name="LKP_SEGMENT" type="Lookup">
+    <Column name="SEGMENT"  referenceStage="REF_CRM_SEGMENTS" dataType="VARCHAR"/>
+    <Column name="CUST_NAME" referenceStage="REF_CRM_SEGMENTS" dataType="VARCHAR"/>
+  </Stage>
+
+  <!-- Transformer: compute risk score and band -->
+  <Stage name="TRF_SCORE" type="Transformer">
+    <InputPin partner="JOIN_DATA"/>
+    <InputPin partner="LKP_SEGMENT"/>
+    <OutputPin partner="AGG_SEGMENT">
+      <Column name="CUST_ID"       derivation="JOIN_DATA.CUST_ID"                                                         dataType="INT"     nullable="false"/>
+      <Column name="CUST_NAME"     derivation="LKP_SEGMENT.CUST_NAME"                                                     dataType="VARCHAR" nullable="true"/>
+      <Column name="SEGMENT"       derivation="LKP_SEGMENT.SEGMENT"                                                       dataType="VARCHAR" nullable="true"/>
+      <Column name="DEBT_RATIO"    derivation="TOTAL_DEBT / NULLIF(ANNUAL_INCOME,0)"                                      dataType="DECIMAL" nullable="true"/>
+      <Column name="RISK_SCORE"    derivation="(MISSED_PAYMENTS * 10) + (DEFAULT_COUNT * 20) - (CREDIT_AGE_YR * 2) + (DEBT_RATIO * 15)" dataType="DECIMAL" nullable="true"/>
+      <Column name="RISK_BAND"     derivation="IF RISK_SCORE &lt; 20 THEN 'LOW' ELSE IF RISK_SCORE &lt; 50 THEN 'MEDIUM' ELSE IF RISK_SCORE &lt; 80 THEN 'HIGH' ELSE 'CRITICAL'" dataType="VARCHAR" nullable="false"/>
+    </OutputPin>
+  </Stage>
+
+  <!-- Aggregator: segment risk summary -->
+  <Stage name="AGG_SEGMENT" type="Aggregator">
+    <Column name="SEGMENT"         dataType="VARCHAR"/>
+    <Column name="RISK_BAND"       dataType="VARCHAR"/>
+    <Column name="CUST_COUNT"      aggregateFunction="COUNT(CUST_ID)"      dataType="INT"/>
+    <Column name="AVG_RISK_SCORE"  aggregateFunction="AVG(RISK_SCORE)"     dataType="DECIMAL"/>
+    <Column name="AVG_DEBT_RATIO"  aggregateFunction="AVG(DEBT_RATIO)"     dataType="DECIMAL"/>
+  </Stage>
+
+  <!-- Filter: exclude low-data segments -->
+  <Stage name="FILT_MIN" type="Filter" constraint="CUST_COUNT >= 5">
+    <Column name="SEGMENT"        dataType="VARCHAR"/>
+    <Column name="RISK_BAND"      dataType="VARCHAR"/>
+    <Column name="CUST_COUNT"     dataType="INT"/>
+    <Column name="AVG_RISK_SCORE" dataType="DECIMAL"/>
+    <Column name="AVG_DEBT_RATIO" dataType="DECIMAL"/>
+  </Stage>
+
+  <!-- Sort -->
+  <Stage name="SRT_OUT" type="Sort" sortKey="SEGMENT,RISK_BAND" sortOrder="ASC">
+    <Column name="SEGMENT"        dataType="VARCHAR"/>
+    <Column name="RISK_BAND"      dataType="VARCHAR"/>
+    <Column name="CUST_COUNT"     dataType="INT"/>
+    <Column name="AVG_RISK_SCORE" dataType="DECIMAL"/>
+    <Column name="AVG_DEBT_RATIO" dataType="DECIMAL"/>
+  </Stage>
+
+  <!-- Target 1: summary mart -->
+  <Stage name="TGT_SUMMARY" type="DB2Connector"
+         schemaName="RISK_MART" tableName="SEGMENT_RISK_SUMMARY">
+    <Column name="SEGMENT"        dataType="VARCHAR"/>
+    <Column name="RISK_BAND"      dataType="VARCHAR"/>
+    <Column name="CUST_COUNT"     dataType="INT"/>
+    <Column name="AVG_RISK_SCORE" dataType="DECIMAL"/>
+    <Column name="AVG_DEBT_RATIO" dataType="DECIMAL"/>
+  </Stage>
+
+</Job>

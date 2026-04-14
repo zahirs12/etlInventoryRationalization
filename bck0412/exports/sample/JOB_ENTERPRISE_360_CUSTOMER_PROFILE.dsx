@@ -1,0 +1,260 @@
+BEGIN HEADER
+ExportedAt=2026-03-23
+ServerName=DS_SERVER
+END HEADER
+<Job name="JOB_ENTERPRISE_360_CUSTOMER_PROFILE">
+
+  <!-- ═══ SOURCES (5 systems) ═══ -->
+
+  <!-- Source 1: CRM core customer -->
+  <Stage name="SRC_CRM" type="OracleConnector" schemaName="CRM" tableName="CUSTOMERS">
+    <Column name="CUST_ID"       dataType="INT"/>
+    <Column name="FIRST_NAME"    dataType="VARCHAR"/>
+    <Column name="LAST_NAME"     dataType="VARCHAR"/>
+    <Column name="EMAIL"         dataType="VARCHAR"/>
+    <Column name="PHONE"         dataType="VARCHAR"/>
+    <Column name="SEGMENT_ID"    dataType="INT"/>
+    <Column name="ACQUIRED_DATE" dataType="DATE"/>
+    <Column name="CHANNEL_ACQ"   dataType="VARCHAR"/>
+  </Stage>
+
+  <!-- Source 2: Finance – lifetime value -->
+  <Stage name="SRC_LTV" type="OracleConnector" schemaName="FINANCE" tableName="CUSTOMER_LTV">
+    <Column name="CUST_ID"       dataType="INT"/>
+    <Column name="TOTAL_REVENUE" dataType="DECIMAL"/>
+    <Column name="TOTAL_COST"    dataType="DECIMAL"/>
+    <Column name="LTV_SCORE"     dataType="DECIMAL"/>
+  </Stage>
+
+  <!-- Source 3: Sales – order history summary -->
+  <Stage name="SRC_ORDERS" type="OracleConnector" schemaName="SALES" tableName="ORDER_SUMMARY">
+    <Column name="CUST_ID"        dataType="INT"/>
+    <Column name="ORDER_COUNT"    dataType="INT"/>
+    <Column name="LAST_ORDER_DATE" dataType="DATE"/>
+    <Column name="AVG_ORDER_VALUE" dataType="DECIMAL"/>
+    <Column name="PREFERRED_CAT"   dataType="VARCHAR"/>
+  </Stage>
+
+  <!-- Source 4: Support – ticket history -->
+  <Stage name="SRC_SUPPORT" type="OracleConnector" schemaName="SUPPORT" tableName="TICKET_SUMMARY">
+    <Column name="CUST_ID"        dataType="INT"/>
+    <Column name="TICKET_COUNT"   dataType="INT"/>
+    <Column name="OPEN_TICKETS"   dataType="INT"/>
+    <Column name="AVG_CSAT"       dataType="DECIMAL"/>
+    <Column name="LAST_CONTACT"   dataType="DATE"/>
+  </Stage>
+
+  <!-- Source 5: Web – digital engagement -->
+  <Stage name="SRC_WEB" type="OracleConnector" schemaName="DIGITAL" tableName="WEB_ENGAGEMENT">
+    <Column name="CUST_ID"        dataType="INT"/>
+    <Column name="SESSION_COUNT"  dataType="INT"/>
+    <Column name="AVG_TIME_ON_SITE" dataType="DECIMAL"/>
+    <Column name="LAST_VISIT_DATE" dataType="DATE"/>
+    <Column name="EMAIL_OPENS"    dataType="INT"/>
+  </Stage>
+
+  <!-- ═══ JOINS ═══ -->
+
+  <Stage name="JOIN_CRM_LTV" type="Join" joinType="Left"
+         joinCondition="SRC_CRM.CUST_ID = SRC_LTV.CUST_ID">
+    <Column name="CUST_ID"       dataType="INT"/>
+    <Column name="FIRST_NAME"    dataType="VARCHAR"/>
+    <Column name="LAST_NAME"     dataType="VARCHAR"/>
+    <Column name="EMAIL"         dataType="VARCHAR"/>
+    <Column name="SEGMENT_ID"    dataType="INT"/>
+    <Column name="ACQUIRED_DATE" dataType="DATE"/>
+    <Column name="CHANNEL_ACQ"   dataType="VARCHAR"/>
+    <Column name="TOTAL_REVENUE" dataType="DECIMAL"/>
+    <Column name="LTV_SCORE"     dataType="DECIMAL"/>
+  </Stage>
+
+  <Stage name="JOIN_ORDERS" type="Join" joinType="Left"
+         joinCondition="JOIN_CRM_LTV.CUST_ID = SRC_ORDERS.CUST_ID">
+    <Column name="CUST_ID"         dataType="INT"/>
+    <Column name="FIRST_NAME"      dataType="VARCHAR"/>
+    <Column name="LAST_NAME"       dataType="VARCHAR"/>
+    <Column name="EMAIL"           dataType="VARCHAR"/>
+    <Column name="SEGMENT_ID"      dataType="INT"/>
+    <Column name="ACQUIRED_DATE"   dataType="DATE"/>
+    <Column name="CHANNEL_ACQ"     dataType="VARCHAR"/>
+    <Column name="TOTAL_REVENUE"   dataType="DECIMAL"/>
+    <Column name="LTV_SCORE"       dataType="DECIMAL"/>
+    <Column name="ORDER_COUNT"     dataType="INT"/>
+    <Column name="LAST_ORDER_DATE" dataType="DATE"/>
+    <Column name="AVG_ORDER_VALUE" dataType="DECIMAL"/>
+    <Column name="PREFERRED_CAT"   dataType="VARCHAR"/>
+  </Stage>
+
+  <Stage name="JOIN_SUPPORT" type="Join" joinType="Left"
+         joinCondition="JOIN_ORDERS.CUST_ID = SRC_SUPPORT.CUST_ID">
+    <Column name="CUST_ID"        dataType="INT"/>
+    <Column name="FIRST_NAME"     dataType="VARCHAR"/>
+    <Column name="LAST_NAME"      dataType="VARCHAR"/>
+    <Column name="EMAIL"          dataType="VARCHAR"/>
+    <Column name="SEGMENT_ID"     dataType="INT"/>
+    <Column name="ACQUIRED_DATE"  dataType="DATE"/>
+    <Column name="CHANNEL_ACQ"    dataType="VARCHAR"/>
+    <Column name="TOTAL_REVENUE"  dataType="DECIMAL"/>
+    <Column name="LTV_SCORE"      dataType="DECIMAL"/>
+    <Column name="ORDER_COUNT"    dataType="INT"/>
+    <Column name="LAST_ORDER_DATE" dataType="DATE"/>
+    <Column name="AVG_ORDER_VALUE" dataType="DECIMAL"/>
+    <Column name="PREFERRED_CAT"  dataType="VARCHAR"/>
+    <Column name="TICKET_COUNT"   dataType="INT"/>
+    <Column name="OPEN_TICKETS"   dataType="INT"/>
+    <Column name="AVG_CSAT"       dataType="DECIMAL"/>
+  </Stage>
+
+  <Stage name="JOIN_WEB" type="Join" joinType="Left"
+         joinCondition="JOIN_SUPPORT.CUST_ID = SRC_WEB.CUST_ID">
+    <Column name="CUST_ID"         dataType="INT"/>
+    <Column name="FIRST_NAME"      dataType="VARCHAR"/>
+    <Column name="LAST_NAME"       dataType="VARCHAR"/>
+    <Column name="EMAIL"           dataType="VARCHAR"/>
+    <Column name="SEGMENT_ID"      dataType="INT"/>
+    <Column name="ACQUIRED_DATE"   dataType="DATE"/>
+    <Column name="CHANNEL_ACQ"     dataType="VARCHAR"/>
+    <Column name="TOTAL_REVENUE"   dataType="DECIMAL"/>
+    <Column name="LTV_SCORE"       dataType="DECIMAL"/>
+    <Column name="ORDER_COUNT"     dataType="INT"/>
+    <Column name="LAST_ORDER_DATE" dataType="DATE"/>
+    <Column name="AVG_ORDER_VALUE" dataType="DECIMAL"/>
+    <Column name="PREFERRED_CAT"   dataType="VARCHAR"/>
+    <Column name="TICKET_COUNT"    dataType="INT"/>
+    <Column name="OPEN_TICKETS"    dataType="INT"/>
+    <Column name="AVG_CSAT"        dataType="DECIMAL"/>
+    <Column name="SESSION_COUNT"   dataType="INT"/>
+    <Column name="AVG_TIME_ON_SITE" dataType="DECIMAL"/>
+    <Column name="LAST_VISIT_DATE" dataType="DATE"/>
+    <Column name="EMAIL_OPENS"     dataType="INT"/>
+  </Stage>
+
+  <!-- ═══ LOOKUPS ═══ -->
+
+  <Stage name="LKP_SEGMENT" type="Lookup">
+    <Column name="SEGMENT_NAME"  referenceStage="REF_SEGMENTS"  dataType="VARCHAR"/>
+    <Column name="TIER"          referenceStage="REF_SEGMENTS"  dataType="VARCHAR"/>
+  </Stage>
+
+  <Stage name="LKP_CHURN_SCORE" type="Lookup">
+    <Column name="CHURN_PROB"    referenceStage="REF_CHURN_MODEL" dataType="DECIMAL"/>
+    <Column name="CHURN_SEGMENT" referenceStage="REF_CHURN_MODEL" dataType="VARCHAR"/>
+  </Stage>
+
+  <!-- ═══ TRANSFORMER: 360 profile score ═══ -->
+  <Stage name="TRF_PROFILE" type="Transformer">
+    <InputPin partner="JOIN_WEB"/>
+    <InputPin partner="LKP_SEGMENT"/>
+    <InputPin partner="LKP_CHURN_SCORE"/>
+    <OutputPin partner="FILT_ACTIVE">
+      <Column name="CUST_ID"          derivation="JOIN_WEB.CUST_ID"                                                     dataType="INT"     nullable="false"/>
+      <Column name="FULL_NAME"         derivation="TRIM(FIRST_NAME) || ' ' || TRIM(LAST_NAME)"                          dataType="VARCHAR" nullable="true"/>
+      <Column name="EMAIL"             derivation="LOWER(TRIM(EMAIL))"                                                  dataType="VARCHAR" nullable="true"/>
+      <Column name="SEGMENT_NAME"      derivation="LKP_SEGMENT.SEGMENT_NAME"                                            dataType="VARCHAR" nullable="true"/>
+      <Column name="TIER"              derivation="LKP_SEGMENT.TIER"                                                    dataType="VARCHAR" nullable="true"/>
+      <Column name="TENURE_DAYS"       derivation="DAYS_BETWEEN(ACQUIRED_DATE, CURRENT_DATE)"                           dataType="INT"     nullable="true"/>
+      <Column name="LTV_SCORE"         derivation="NVL(LTV_SCORE,0)"                                                    dataType="DECIMAL" nullable="false"/>
+      <Column name="ENGAGEMENT_SCORE"  derivation="(NVL(SESSION_COUNT,0) * 2) + (NVL(EMAIL_OPENS,0) * 3) + (NVL(ORDER_COUNT,0) * 5)" dataType="DECIMAL" nullable="false"/>
+      <Column name="HEALTH_SCORE"      derivation="(NVL(AVG_CSAT,5) * 10) - (NVL(OPEN_TICKETS,0) * 5)"                dataType="DECIMAL" nullable="false"/>
+      <Column name="CHURN_PROB"        derivation="NVL(LKP_CHURN_SCORE.CHURN_PROB,0)"                                  dataType="DECIMAL" nullable="false"/>
+      <Column name="COMPOSITE_SCORE"   derivation="(LTV_SCORE * 0.4) + (ENGAGEMENT_SCORE * 0.3) + (HEALTH_SCORE * 0.2) + ((1 - CHURN_PROB) * 100 * 0.1)" dataType="DECIMAL" nullable="false"/>
+      <Column name="PROFILE_BAND"      derivation="IF COMPOSITE_SCORE >= 80 THEN 'CHAMPION' ELSE IF COMPOSITE_SCORE >= 60 THEN 'LOYAL' ELSE IF COMPOSITE_SCORE >= 40 THEN 'POTENTIAL' ELSE IF COMPOSITE_SCORE >= 20 THEN 'AT_RISK' ELSE 'LAPSED'" dataType="VARCHAR" nullable="false"/>
+      <Column name="DAYS_SINCE_ORDER"  derivation="DAYS_BETWEEN(NVL(LAST_ORDER_DATE, ACQUIRED_DATE), CURRENT_DATE)"    dataType="INT"     nullable="true"/>
+    </OutputPin>
+  </Stage>
+
+  <!-- ═══ FILTER ═══ -->
+  <Stage name="FILT_ACTIVE" type="Filter" constraint="TENURE_DAYS IS NOT NULL AND TENURE_DAYS >= 0">
+    <Column name="CUST_ID"         dataType="INT"/>
+    <Column name="FULL_NAME"       dataType="VARCHAR"/>
+    <Column name="EMAIL"           dataType="VARCHAR"/>
+    <Column name="SEGMENT_NAME"    dataType="VARCHAR"/>
+    <Column name="TIER"            dataType="VARCHAR"/>
+    <Column name="TENURE_DAYS"     dataType="INT"/>
+    <Column name="LTV_SCORE"       dataType="DECIMAL"/>
+    <Column name="ENGAGEMENT_SCORE" dataType="DECIMAL"/>
+    <Column name="HEALTH_SCORE"    dataType="DECIMAL"/>
+    <Column name="CHURN_PROB"      dataType="DECIMAL"/>
+    <Column name="COMPOSITE_SCORE" dataType="DECIMAL"/>
+    <Column name="PROFILE_BAND"    dataType="VARCHAR"/>
+    <Column name="DAYS_SINCE_ORDER" dataType="INT"/>
+  </Stage>
+
+  <!-- ═══ DEDUP by CUST_ID ═══ -->
+  <Stage name="DEDUP_CUST" type="Remove_Duplicates" keyColumns="CUST_ID" keepRow="First">
+    <Column name="CUST_ID"         dataType="INT"/>
+    <Column name="FULL_NAME"       dataType="VARCHAR"/>
+    <Column name="EMAIL"           dataType="VARCHAR"/>
+    <Column name="SEGMENT_NAME"    dataType="VARCHAR"/>
+    <Column name="TIER"            dataType="VARCHAR"/>
+    <Column name="TENURE_DAYS"     dataType="INT"/>
+    <Column name="LTV_SCORE"       dataType="DECIMAL"/>
+    <Column name="ENGAGEMENT_SCORE" dataType="DECIMAL"/>
+    <Column name="HEALTH_SCORE"    dataType="DECIMAL"/>
+    <Column name="CHURN_PROB"      dataType="DECIMAL"/>
+    <Column name="COMPOSITE_SCORE" dataType="DECIMAL"/>
+    <Column name="PROFILE_BAND"    dataType="VARCHAR"/>
+    <Column name="DAYS_SINCE_ORDER" dataType="INT"/>
+  </Stage>
+
+  <!-- ═══ AGGREGATOR: segment-level summary ═══ -->
+  <Stage name="AGG_SEGMENT" type="Aggregator">
+    <Column name="SEGMENT_NAME"    dataType="VARCHAR"/>
+    <Column name="TIER"            dataType="VARCHAR"/>
+    <Column name="PROFILE_BAND"    dataType="VARCHAR"/>
+    <Column name="CUST_COUNT"      aggregateFunction="COUNT(CUST_ID)"           dataType="INT"/>
+    <Column name="AVG_LTV"         aggregateFunction="AVG(LTV_SCORE)"           dataType="DECIMAL"/>
+    <Column name="AVG_ENGAGEMENT"  aggregateFunction="AVG(ENGAGEMENT_SCORE)"    dataType="DECIMAL"/>
+    <Column name="AVG_CHURN_PROB"  aggregateFunction="AVG(CHURN_PROB)"          dataType="DECIMAL"/>
+    <Column name="AVG_COMPOSITE"   aggregateFunction="AVG(COMPOSITE_SCORE)"     dataType="DECIMAL"/>
+  </Stage>
+
+  <!-- ═══ SORT ═══ -->
+  <Stage name="SRT_PROFILE" type="Sort" sortKey="COMPOSITE_SCORE" sortOrder="DESC">
+    <Column name="CUST_ID"         dataType="INT"/>
+    <Column name="FULL_NAME"       dataType="VARCHAR"/>
+    <Column name="EMAIL"           dataType="VARCHAR"/>
+    <Column name="SEGMENT_NAME"    dataType="VARCHAR"/>
+    <Column name="TIER"            dataType="VARCHAR"/>
+    <Column name="TENURE_DAYS"     dataType="INT"/>
+    <Column name="LTV_SCORE"       dataType="DECIMAL"/>
+    <Column name="ENGAGEMENT_SCORE" dataType="DECIMAL"/>
+    <Column name="HEALTH_SCORE"    dataType="DECIMAL"/>
+    <Column name="CHURN_PROB"      dataType="DECIMAL"/>
+    <Column name="COMPOSITE_SCORE" dataType="DECIMAL"/>
+    <Column name="PROFILE_BAND"    dataType="VARCHAR"/>
+    <Column name="DAYS_SINCE_ORDER" dataType="INT"/>
+  </Stage>
+
+  <!-- ═══ TARGET 1: full 360 profile ═══ -->
+  <Stage name="TGT_PROFILE" type="DB2Connector"
+         schemaName="CRM_MART" tableName="CUSTOMER_360_PROFILE">
+    <Column name="CUST_ID"         dataType="INT"/>
+    <Column name="FULL_NAME"       dataType="VARCHAR"/>
+    <Column name="EMAIL"           dataType="VARCHAR"/>
+    <Column name="SEGMENT_NAME"    dataType="VARCHAR"/>
+    <Column name="TIER"            dataType="VARCHAR"/>
+    <Column name="TENURE_DAYS"     dataType="INT"/>
+    <Column name="LTV_SCORE"       dataType="DECIMAL"/>
+    <Column name="ENGAGEMENT_SCORE" dataType="DECIMAL"/>
+    <Column name="HEALTH_SCORE"    dataType="DECIMAL"/>
+    <Column name="CHURN_PROB"      dataType="DECIMAL"/>
+    <Column name="COMPOSITE_SCORE" dataType="DECIMAL"/>
+    <Column name="PROFILE_BAND"    dataType="VARCHAR"/>
+    <Column name="DAYS_SINCE_ORDER" dataType="INT"/>
+  </Stage>
+
+  <!-- ═══ TARGET 2: segment summary ═══ -->
+  <Stage name="TGT_SEGMENT" type="DB2Connector"
+         schemaName="CRM_MART" tableName="SEGMENT_PROFILE_SUMMARY">
+    <Column name="SEGMENT_NAME"   dataType="VARCHAR"/>
+    <Column name="TIER"           dataType="VARCHAR"/>
+    <Column name="PROFILE_BAND"   dataType="VARCHAR"/>
+    <Column name="CUST_COUNT"     dataType="INT"/>
+    <Column name="AVG_LTV"        dataType="DECIMAL"/>
+    <Column name="AVG_ENGAGEMENT" dataType="DECIMAL"/>
+    <Column name="AVG_CHURN_PROB" dataType="DECIMAL"/>
+    <Column name="AVG_COMPOSITE"  dataType="DECIMAL"/>
+  </Stage>
+
+</Job>

@@ -1,0 +1,72 @@
+BEGIN HEADER
+ExportedAt=2026-03-23
+ServerName=DS_SERVER
+END HEADER
+<Job name="JOB_SALES_REP_COMMISSION">
+
+  <!-- Source: Oracle sales transactions -->
+  <Stage name="SRC_ORA" type="OracleConnector"
+         schemaName="SALES" tableName="TRANSACTIONS">
+    <Column name="TXN_ID"    dataType="INT"/>
+    <Column name="REP_ID"    dataType="INT"/>
+    <Column name="TXN_DATE"  dataType="DATE"/>
+    <Column name="TXN_VALUE" dataType="DECIMAL"/>
+    <Column name="PROD_CAT"  dataType="VARCHAR"/>
+  </Stage>
+
+  <!-- Reference: commission rate lookup per rep -->
+  <Stage name="LKP_RATE" type="Lookup">
+    <Column name="COMM_RATE"  referenceStage="REF_COMMISSION_RATES" dataType="DECIMAL"/>
+    <Column name="REP_NAME"   referenceStage="REF_COMMISSION_RATES" dataType="VARCHAR"/>
+  </Stage>
+
+  <!-- Transformer: compute commission -->
+  <Stage name="TRF_COMM" type="Transformer">
+    <InputPin partner="SRC_ORA"/>
+    <InputPin partner="LKP_RATE"/>
+    <OutputPin partner="AGG_REP">
+      <Column name="REP_ID"      derivation="SRC_ORA.REP_ID"                         dataType="INT"     nullable="false"/>
+      <Column name="REP_NAME"    derivation="LKP_RATE.REP_NAME"                      dataType="VARCHAR" nullable="true"/>
+      <Column name="TXN_MONTH"   derivation="TO_DATE(TXN_DATE,'YYYY-MM')"            dataType="DATE"    nullable="false"/>
+      <Column name="COMMISSION"  derivation="TXN_VALUE * LKP_RATE.COMM_RATE"         dataType="DECIMAL" nullable="true"/>
+    </OutputPin>
+  </Stage>
+
+  <!-- Aggregator: monthly commission per rep -->
+  <Stage name="AGG_REP" type="Aggregator">
+    <Column name="REP_ID"        dataType="INT"/>
+    <Column name="REP_NAME"      dataType="VARCHAR"/>
+    <Column name="TXN_MONTH"     dataType="DATE"/>
+    <Column name="TOTAL_COMM"    aggregateFunction="SUM(COMMISSION)"  dataType="DECIMAL"/>
+    <Column name="TXN_COUNT"     aggregateFunction="COUNT(TXN_ID)"    dataType="INT"/>
+  </Stage>
+
+  <!-- Filter: commissions above threshold -->
+  <Stage name="FILT_MIN" type="Filter" constraint="TOTAL_COMM > 100">
+    <Column name="REP_ID"     dataType="INT"/>
+    <Column name="REP_NAME"   dataType="VARCHAR"/>
+    <Column name="TXN_MONTH"  dataType="DATE"/>
+    <Column name="TOTAL_COMM" dataType="DECIMAL"/>
+    <Column name="TXN_COUNT"  dataType="INT"/>
+  </Stage>
+
+  <!-- Sort -->
+  <Stage name="SRT_OUT" type="Sort" sortKey="TXN_MONTH,REP_ID" sortOrder="ASC">
+    <Column name="REP_ID"     dataType="INT"/>
+    <Column name="REP_NAME"   dataType="VARCHAR"/>
+    <Column name="TXN_MONTH"  dataType="DATE"/>
+    <Column name="TOTAL_COMM" dataType="DECIMAL"/>
+    <Column name="TXN_COUNT"  dataType="INT"/>
+  </Stage>
+
+  <!-- Target -->
+  <Stage name="TGT_DB2" type="DB2Connector"
+         schemaName="SALES_MART" tableName="REP_COMMISSION_SUMMARY">
+    <Column name="REP_ID"     dataType="INT"/>
+    <Column name="REP_NAME"   dataType="VARCHAR"/>
+    <Column name="TXN_MONTH"  dataType="DATE"/>
+    <Column name="TOTAL_COMM" dataType="DECIMAL"/>
+    <Column name="TXN_COUNT"  dataType="INT"/>
+  </Stage>
+
+</Job>

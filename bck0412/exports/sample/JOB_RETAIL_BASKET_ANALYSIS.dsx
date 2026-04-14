@@ -1,0 +1,119 @@
+BEGIN HEADER
+ExportedAt=2026-03-23
+ServerName=DS_SERVER
+END HEADER
+<Job name="JOB_RETAIL_BASKET_ANALYSIS">
+
+  <!-- Source 1: Oracle transactions -->
+  <Stage name="SRC_TXN" type="OracleConnector"
+         schemaName="RETAIL" tableName="BASKET_ITEMS">
+    <Column name="BASKET_ID"   dataType="INT"/>
+    <Column name="CUST_ID"     dataType="INT"/>
+    <Column name="TXN_DATE"    dataType="DATE"/>
+    <Column name="PROD_ID"     dataType="INT"/>
+    <Column name="QTY"         dataType="INT"/>
+    <Column name="UNIT_PRICE"  dataType="DECIMAL"/>
+    <Column name="CHANNEL"     dataType="VARCHAR"/>
+  </Stage>
+
+  <!-- Source 2: Customer segmentation -->
+  <Stage name="SRC_SEG" type="OracleConnector"
+         schemaName="CRM" tableName="CUSTOMER_SEGMENTS">
+    <Column name="CUST_ID"   dataType="INT"/>
+    <Column name="SEGMENT"   dataType="VARCHAR"/>
+    <Column name="LTV_BAND"  dataType="VARCHAR"/>
+  </Stage>
+
+  <!-- Join transactions to customer segment -->
+  <Stage name="JOIN_SEG" type="Join" joinType="Left"
+         joinCondition="SRC_TXN.CUST_ID = SRC_SEG.CUST_ID">
+    <Column name="BASKET_ID"  dataType="INT"/>
+    <Column name="CUST_ID"    dataType="INT"/>
+    <Column name="TXN_DATE"   dataType="DATE"/>
+    <Column name="PROD_ID"    dataType="INT"/>
+    <Column name="QTY"        dataType="INT"/>
+    <Column name="UNIT_PRICE" dataType="DECIMAL"/>
+    <Column name="CHANNEL"    dataType="VARCHAR"/>
+    <Column name="SEGMENT"    dataType="VARCHAR"/>
+    <Column name="LTV_BAND"   dataType="VARCHAR"/>
+  </Stage>
+
+  <!-- Lookup 1: product category -->
+  <Stage name="LKP_PROD" type="Lookup">
+    <Column name="PROD_NAME"  referenceStage="REF_PRODUCTS" dataType="VARCHAR"/>
+    <Column name="CATEGORY"   referenceStage="REF_PRODUCTS" dataType="VARCHAR"/>
+    <Column name="SUB_CAT"    referenceStage="REF_PRODUCTS" dataType="VARCHAR"/>
+  </Stage>
+
+  <!-- Lookup 2: store/channel mapping -->
+  <Stage name="LKP_CHANNEL" type="Lookup">
+    <Column name="CHANNEL_GROUP" referenceStage="REF_CHANNELS" dataType="VARCHAR"/>
+  </Stage>
+
+  <!-- Transformer: basket value and flags -->
+  <Stage name="TRF_BASKET" type="Transformer">
+    <InputPin partner="JOIN_SEG"/>
+    <InputPin partner="LKP_PROD"/>
+    <InputPin partner="LKP_CHANNEL"/>
+    <OutputPin partner="AGG_BASKET">
+      <Column name="BASKET_ID"     derivation="JOIN_SEG.BASKET_ID"                    dataType="INT"     nullable="false"/>
+      <Column name="CUST_ID"       derivation="JOIN_SEG.CUST_ID"                      dataType="INT"     nullable="false"/>
+      <Column name="TXN_MONTH"     derivation="TO_DATE(TXN_DATE,'YYYY-MM')"           dataType="DATE"    nullable="false"/>
+      <Column name="SEGMENT"       derivation="NVL(JOIN_SEG.SEGMENT,'UNKNOWN')"       dataType="VARCHAR" nullable="false"/>
+      <Column name="LTV_BAND"      derivation="NVL(JOIN_SEG.LTV_BAND,'UNKNOWN')"      dataType="VARCHAR" nullable="false"/>
+      <Column name="CATEGORY"      derivation="LKP_PROD.CATEGORY"                     dataType="VARCHAR" nullable="true"/>
+      <Column name="CHANNEL_GROUP" derivation="LKP_CHANNEL.CHANNEL_GROUP"             dataType="VARCHAR" nullable="true"/>
+      <Column name="LINE_VALUE"    derivation="QTY * UNIT_PRICE"                      dataType="DECIMAL" nullable="true"/>
+    </OutputPin>
+  </Stage>
+
+  <!-- Aggregator: monthly basket by segment and category -->
+  <Stage name="AGG_BASKET" type="Aggregator">
+    <Column name="TXN_MONTH"      dataType="DATE"/>
+    <Column name="SEGMENT"        dataType="VARCHAR"/>
+    <Column name="LTV_BAND"       dataType="VARCHAR"/>
+    <Column name="CATEGORY"       dataType="VARCHAR"/>
+    <Column name="CHANNEL_GROUP"  dataType="VARCHAR"/>
+    <Column name="TOTAL_REVENUE"  aggregateFunction="SUM(LINE_VALUE)"    dataType="DECIMAL"/>
+    <Column name="BASKET_COUNT"   aggregateFunction="COUNT(DISTINCT BASKET_ID)" dataType="INT"/>
+    <Column name="AVG_BASKET_VAL" aggregateFunction="AVG(LINE_VALUE)"    dataType="DECIMAL"/>
+  </Stage>
+
+  <!-- Filter: meaningful segments -->
+  <Stage name="FILT_MIN" type="Filter" constraint="BASKET_COUNT >= 10">
+    <Column name="TXN_MONTH"      dataType="DATE"/>
+    <Column name="SEGMENT"        dataType="VARCHAR"/>
+    <Column name="LTV_BAND"       dataType="VARCHAR"/>
+    <Column name="CATEGORY"       dataType="VARCHAR"/>
+    <Column name="CHANNEL_GROUP"  dataType="VARCHAR"/>
+    <Column name="TOTAL_REVENUE"  dataType="DECIMAL"/>
+    <Column name="BASKET_COUNT"   dataType="INT"/>
+    <Column name="AVG_BASKET_VAL" dataType="DECIMAL"/>
+  </Stage>
+
+  <!-- Sort -->
+  <Stage name="SRT_OUT" type="Sort" sortKey="TXN_MONTH,SEGMENT,CATEGORY" sortOrder="ASC">
+    <Column name="TXN_MONTH"      dataType="DATE"/>
+    <Column name="SEGMENT"        dataType="VARCHAR"/>
+    <Column name="LTV_BAND"       dataType="VARCHAR"/>
+    <Column name="CATEGORY"       dataType="VARCHAR"/>
+    <Column name="CHANNEL_GROUP"  dataType="VARCHAR"/>
+    <Column name="TOTAL_REVENUE"  dataType="DECIMAL"/>
+    <Column name="BASKET_COUNT"   dataType="INT"/>
+    <Column name="AVG_BASKET_VAL" dataType="DECIMAL"/>
+  </Stage>
+
+  <!-- Target -->
+  <Stage name="TGT_DB2" type="DB2Connector"
+         schemaName="RETAIL_MART" tableName="BASKET_SEGMENT_SUMMARY">
+    <Column name="TXN_MONTH"      dataType="DATE"/>
+    <Column name="SEGMENT"        dataType="VARCHAR"/>
+    <Column name="LTV_BAND"       dataType="VARCHAR"/>
+    <Column name="CATEGORY"       dataType="VARCHAR"/>
+    <Column name="CHANNEL_GROUP"  dataType="VARCHAR"/>
+    <Column name="TOTAL_REVENUE"  dataType="DECIMAL"/>
+    <Column name="BASKET_COUNT"   dataType="INT"/>
+    <Column name="AVG_BASKET_VAL" dataType="DECIMAL"/>
+  </Stage>
+
+</Job>

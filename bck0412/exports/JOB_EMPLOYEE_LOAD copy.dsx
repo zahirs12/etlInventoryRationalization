@@ -1,0 +1,36 @@
+BEGIN HEADER
+ExportedAt=2026-03-23
+ServerName=DS_SERVER
+END HEADER
+<Job name="JOB_EMPLOYEE_LOAD">
+
+  <!-- Source: CSV flat file -->
+  <Stage name="SRC_CSV" type="SequentialFileConnector"
+         fileName="/data/hr/employees.csv">
+    <Column name="EMP_ID"     dataType="INT"/>
+    <Column name="EMP_NAME"   dataType="VARCHAR"/>
+    <Column name="DEPT_CODE"  dataType="VARCHAR"/>
+    <Column name="SALARY"     dataType="DECIMAL"/>
+  </Stage>
+
+  <!-- Basic field-mapping transformer -->
+  <Stage name="TRF_MAP" type="Transformer">
+    <InputPin partner="SRC_CSV"/>
+    <OutputPin partner="TGT_DB2">
+      <Column name="EMP_ID"    derivation="SRC_CSV.EMP_ID"    dataType="INT"     nullable="false"/>
+      <Column name="EMP_NAME"  derivation="SRC_CSV.EMP_NAME"  dataType="VARCHAR" nullable="true"/>
+      <Column name="DEPT_CODE" derivation="SRC_CSV.DEPT_CODE" dataType="VARCHAR" nullable="true"/>
+      <Column name="SALARY"    derivation="SRC_CSV.SALARY"    dataType="DECIMAL" nullable="true"/>
+    </OutputPin>
+  </Stage>
+
+  <!-- Target: DB2 HR table -->
+  <Stage name="TGT_DB2" type="DB2Connector"
+         schemaName="HR" tableName="EMPLOYEES">
+    <Column name="EMP_ID"    dataType="INT"/>
+    <Column name="EMP_NAME"  dataType="VARCHAR"/>
+    <Column name="DEPT_CODE" dataType="VARCHAR"/>
+    <Column name="SALARY"    dataType="DECIMAL"/>
+  </Stage>
+
+</Job>

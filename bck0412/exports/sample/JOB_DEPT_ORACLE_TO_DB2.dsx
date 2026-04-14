@@ -1,0 +1,25 @@
+BEGIN HEADER
+ExportedAt=2026-03-23
+ServerName=DS_SERVER
+END HEADER
+<Job name="JOB_DEPT_ORACLE_TO_DB2">
+
+  <!-- Source: Oracle HR departments -->
+  <Stage name="SRC_ORA" type="OracleConnector"
+         schemaName="HR" tableName="DEPARTMENTS">
+    <Column name="DEPT_ID"   dataType="INT"/>
+    <Column name="DEPT_NAME" dataType="VARCHAR"/>
+    <Column name="MGR_ID"    dataType="INT"/>
+    <Column name="LOC_ID"    dataType="INT"/>
+  </Stage>
+
+  <!-- Target: DB2 replica -->
+  <Stage name="TGT_DB2" type="DB2Connector"
+         schemaName="HR_REPLICA" tableName="DEPARTMENTS">
+    <Column name="DEPT_ID"   dataType="INT"/>
+    <Column name="DEPT_NAME" dataType="VARCHAR"/>
+    <Column name="MGR_ID"    dataType="INT"/>
+    <Column name="LOC_ID"    dataType="INT"/>
+  </Stage>
+
+</Job>

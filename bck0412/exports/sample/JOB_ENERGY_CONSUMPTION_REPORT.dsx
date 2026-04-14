@@ -1,0 +1,75 @@
+BEGIN HEADER
+ExportedAt=2026-03-23
+ServerName=DS_SERVER
+END HEADER
+<Job name="JOB_ENERGY_CONSUMPTION_REPORT">
+
+  <!-- Source: Oracle meter readings -->
+  <Stage name="SRC_ORA" type="OracleConnector"
+         schemaName="UTILITIES" tableName="METER_READINGS">
+    <Column name="READING_ID"   dataType="INT"/>
+    <Column name="SITE_ID"      dataType="INT"/>
+    <Column name="READ_DATE"    dataType="DATE"/>
+    <Column name="KWH_USAGE"    dataType="DECIMAL"/>
+    <Column name="TARIFF_CODE"  dataType="VARCHAR"/>
+  </Stage>
+
+  <!-- Reference: tariff rate lookup -->
+  <Stage name="LKP_TARIFF" type="Lookup">
+    <Column name="TARIFF_NAME"  referenceStage="REF_TARIFFS" dataType="VARCHAR"/>
+    <Column name="RATE_PER_KWH" referenceStage="REF_TARIFFS" dataType="DECIMAL"/>
+  </Stage>
+
+  <!-- Transformer: compute cost and derive month -->
+  <Stage name="TRF_COST" type="Transformer">
+    <InputPin partner="SRC_ORA"/>
+    <InputPin partner="LKP_TARIFF"/>
+    <OutputPin partner="FILT_VALID">
+      <Column name="SITE_ID"      derivation="SRC_ORA.SITE_ID"                         dataType="INT"     nullable="false"/>
+      <Column name="READ_MONTH"   derivation="TO_DATE(READ_DATE,'YYYY-MM')"            dataType="DATE"    nullable="false"/>
+      <Column name="TARIFF_NAME"  derivation="LKP_TARIFF.TARIFF_NAME"                  dataType="VARCHAR" nullable="true"/>
+      <Column name="KWH_USAGE"    derivation="SRC_ORA.KWH_USAGE"                       dataType="DECIMAL" nullable="true"/>
+      <Column name="ENERGY_COST"  derivation="KWH_USAGE * LKP_TARIFF.RATE_PER_KWH"    dataType="DECIMAL" nullable="true"/>
+      <Column name="USAGE_BAND"   derivation="IF KWH_USAGE &lt; 500 THEN 'LOW' ELSE IF KWH_USAGE &lt; 2000 THEN 'MEDIUM' ELSE 'HIGH'" dataType="VARCHAR" nullable="false"/>
+    </OutputPin>
+  </Stage>
+
+  <!-- Filter: valid positive readings -->
+  <Stage name="FILT_VALID" type="Filter" constraint="KWH_USAGE > 0">
+    <Column name="SITE_ID"     dataType="INT"/>
+    <Column name="READ_MONTH"  dataType="DATE"/>
+    <Column name="TARIFF_NAME" dataType="VARCHAR"/>
+    <Column name="KWH_USAGE"   dataType="DECIMAL"/>
+    <Column name="ENERGY_COST" dataType="DECIMAL"/>
+    <Column name="USAGE_BAND"  dataType="VARCHAR"/>
+  </Stage>
+
+  <!-- Aggregator: monthly site totals -->
+  <Stage name="AGG_SITE" type="Aggregator">
+    <Column name="READ_MONTH"    dataType="DATE"/>
+    <Column name="SITE_ID"       dataType="INT"/>
+    <Column name="TARIFF_NAME"   dataType="VARCHAR"/>
+    <Column name="TOTAL_KWH"     aggregateFunction="SUM(KWH_USAGE)"   dataType="DECIMAL"/>
+    <Column name="TOTAL_COST"    aggregateFunction="SUM(ENERGY_COST)" dataType="DECIMAL"/>
+  </Stage>
+
+  <!-- Sort -->
+  <Stage name="SRT_OUT" type="Sort" sortKey="READ_MONTH,SITE_ID" sortOrder="ASC">
+    <Column name="READ_MONTH"  dataType="DATE"/>
+    <Column name="SITE_ID"     dataType="INT"/>
+    <Column name="TARIFF_NAME" dataType="VARCHAR"/>
+    <Column name="TOTAL_KWH"   dataType="DECIMAL"/>
+    <Column name="TOTAL_COST"  dataType="DECIMAL"/>
+  </Stage>
+
+  <!-- Target -->
+  <Stage name="TGT_DB2" type="DB2Connector"
+         schemaName="UTILITIES_MART" tableName="MONTHLY_ENERGY_SUMMARY">
+    <Column name="READ_MONTH"  dataType="DATE"/>
+    <Column name="SITE_ID"     dataType="INT"/>
+    <Column name="TARIFF_NAME" dataType="VARCHAR"/>
+    <Column name="TOTAL_KWH"   dataType="DECIMAL"/>
+    <Column name="TOTAL_COST"  dataType="DECIMAL"/>
+  </Stage>
+
+</Job>

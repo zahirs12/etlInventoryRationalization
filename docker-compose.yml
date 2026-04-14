@@ -1,0 +1,126 @@
+# =============================================================================
+# ETL Modernization Analyzer — Docker Compose
+# =============================================================================
+# Services:
+#   analyzer   — CLI runner (one-shot analysis)
+#   docs       — Sphinx live-reload documentation server
+#   chromadb   — Optional vector store (future RAG extension)
+#   logviewer  — Tail logs in terminal (docker compose logs -f logviewer)
+#
+# Quick start:
+#   docker compose up analyzer
+#
+# Full stack (with docs server):
+#   docker compose --profile docs up
+#
+# Environment:
+#   Copy .env.example → .env and fill in your API keys before running.
+# =============================================================================
+
+version: "3.9"
+
+# ── Shared configuration ──────────────────────────────────────────────────────
+x-common-env: &common-env
+  env_file: .env
+  environment:
+    - OUTPUT_DIR=/app/output
+    - LOG_DIR=/app/logs
+
+x-common-volumes: &common-volumes
+  - ./exports:/app/exports:ro     # ETL source files (read-only)
+  - ./output:/app/output          # Analysis outputs
+  - ./logs:/app/logs              # Log streams
+
+# ── Services ──────────────────────────────────────────────────────────────────
+services:
+
+  # ── analyzer: one-shot pipeline run ────────────────────────────────────────
+  analyzer:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+    image: etl-analyzer:latest
+    container_name: etl-analyzer
+    <<: *common-env
+    volumes: *common-volumes
+    command: >
+      analyze
+      --file-type ${FILE_TYPE:-DataStage}
+      --input-dir /app/exports
+      --output-dir /app/output
+    # Override with: docker compose run analyzer analyze --file-type AbInitio --input-dir /app/exports
+    restart: "no"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from core.settings import Settings; Settings.load()"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # ── docs: Sphinx live-reload server ────────────────────────────────────────
+  docs:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: builder
+    image: etl-analyzer-docs:latest
+    container_name: etl-docs
+    profiles: ["docs"]
+    working_dir: /app
+    volumes:
+      - .:/app
+    command: >
+      sh -c "pip install sphinx sphinx-rtd-theme sphinx-autobuild sphinx-autodoc-typehints -q &&
+             sphinx-autobuild docs/ docs/_build/html --host 0.0.0.0 --port 8888"
+    ports:
+      - "8888:8888"
+    restart: unless-stopped
+
+  # ── chromadb: vector store (optional, for future RAG extension) ────────────
+  chromadb:
+    image: chromadb/chroma:latest
+    container_name: etl-chromadb
+    profiles: ["rag"]
+    ports:
+      - "8001:8000"
+    volumes:
+      - chromadb_data:/chroma/chroma
+    environment:
+      - CHROMA_SERVER_AUTHN_PROVIDER=none
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/heartbeat"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ── logviewer: stream logs to terminal ────────────────────────────────────
+  logviewer:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+    image: etl-analyzer:latest
+    container_name: etl-logviewer
+    profiles: ["observe"]
+    <<: *common-env
+    volumes: *common-volumes
+    # Tail app.log and agent_trace.log in compact format
+    command: >
+      sh -c "while true; do
+               python cli.py logs --stream app --tail 10 --compact;
+               sleep 5;
+             done"
+    restart: unless-stopped
+    depends_on:
+      - analyzer
+
+# ── Volumes ────────────────────────────────────────────────────────────────────
+volumes:
+  chromadb_data:
+    driver: local
+
+# ── Networks ───────────────────────────────────────────────────────────────────
+networks:
+  default:
+    name: etl-analyzer-net
